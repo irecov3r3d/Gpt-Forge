@@ -1,0 +1,58 @@
+name: Deploy Monitron-Alpha to Firebase
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  build_and_test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - name: Use Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+      - name: Install Frontend Dependencies
+        run: npm ci
+      - name: Build Frontend
+        run: npm run build
+      - name: Install Functions Dependencies
+        run: cd functions && npm ci
+      # - name: Run Unit Tests (Placeholder)
+      #   run: cd functions && npm test
+
+  deploy_preview:
+    if: '${{ github.event_name == '\''pull_request'\'' }}'
+    needs: build_and_test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - run: npm ci
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: '${{ secrets.GITHUB_TOKEN }}'
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_MONITRON_ALPHA }}'
+          projectId: monitron-alpha
+          channelId: pr-${{ github.event.number }}
+
+  deploy_production:
+    if: '${{ github.event_name == '\''push'\'' && github.ref == '\''refs/heads/main'\'' }}'
+    needs: build_and_test
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://monitron-alpha.web.app
+    steps:
+      - uses: actions/checkout@v3
+      - run: npm ci
+      - name: Deploy to Firebase Hosting and Functions
+        uses: w9jds/firebase-action@master
+        with:
+          args: deploy --only hosting,functions
+        env:
+          GCP_SA_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MONITRON_ALPHA }}
+          PROJECT_ID: monitron-alpha
